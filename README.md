@@ -1,52 +1,57 @@
 <h1 align="center">Mungr</h1>
 <p align="center"><b>A determinism-bounded agent harness for value-investing due diligence.</b><br>
-A runnable reference skeleton you fork and build out — not a product, not a stock picker.</p>
-
-<p align="center"><i>“It is remarkable how much long-term advantage people like us have gotten by trying<br>
-to be consistently not stupid, instead of trying to be very intelligent.”</i> — the patron saint</p>
+A runnable reference skeleton you fork and wire up to your own data. Not a product, not a stock picker.</p>
 
 ---
 
-> **The architecture is the contribution. The picks are yours.**
+Most LLM research tools do one thing wrong: they give the model the whole job at
+once — screen thousands of names and judge a few in depth, in a single prompt.
+That is costly, it is not reproducible, and when the answer is wrong you cannot
+point to the step that failed.
 
-Mungr borrows its temperament from Charlie Munger and its engineering from the
-boring half of computer science. Four of Munger's ideas map cleanly onto the
-machine:
+Mungr splits the work along one line:
 
-| Munger | Mungr |
-|---|---|
-| *Circle of competence* | a **capability gate** — refuse names the harness can't competently judge |
-| *Latticework of mental models* | a **multi-lens** due diligence, each lens a model |
-| *Invert, always invert* | a **red-team lens** that must break the bull case before it ships |
-| *“Tell me where I’m going to die so I never go there”* | a **lessons loop** that turns every past mistake into a permanent check |
+> **Anything that can be decided by a rule is computed in code. The model is used
+> only where judgement is unavoidable. It never scores or filters.**
 
-## The one idea
-
-Most LLM-driven research makes the same mistake: it hands the model *everything*
-— filtering thousands of names **and** judging a few deeply — in one prompt.
-That is expensive, unreproducible, and quietly wrong in ways you can't audit.
-
-Mungr draws a hard line:
-
-> **Everything rule-computable is deterministic code. The LLM is admitted only
-> where interpretation is irreducible — never for scoring or filtering.**
+The result:
 
 | | |
 |---|---|
-| **Reproducible** | Same data in → same ranking out. No model-version drift in the filter. |
-| **Cheap** | Zero LLM calls across the universe; the model touches only the survivors. |
-| **Auditable** | Every score traces to a line of code; every judgement is cited or `DATA-GAP`. |
+| **Reproducible** | The same data produces the same ranking. Model drift is confined to the judgement step. |
+| **Cheap** | No LLM calls across the universe. The model only sees the names that survive the screen. |
+| **Auditable** | Every score is a line of code. Every judgement cites a source or is marked `DATA-GAP`. |
 
-## The seam is an object, not a vibe
+## How the two halves meet
 
-The two halves meet at a **flag bridge**. Deterministic checks emit named
-`quality_flags` from numbers alone (`MA_MASKING`, `EARNOUT_DEBT_LIKE`, …). The
-bridge injects each fired flag — *with the triggering numbers* — into the owning
-LLM lens, and a gate then **requires the model to address every flag by name.**
-Silently dropping a flag is a hard failure. (It exists because a real DD once
-shipped an 84% margin-of-safety that collapsed to ~5% once the flags were read.)
+Deterministic checks produce named flags from the numbers (`MA_MASKING`,
+`EARNOUT_DEBT_LIKE`, `GW_HEAVY`, …). Each flag is routed to the lens that owns it
+and injected into that lens's prompt with the figures that triggered it. A gate
+then refuses the DD unless every flag is answered by name. A flag that fires but
+goes unaddressed fails the run.
 
-## Run it (30 seconds, zero dependencies)
+This is the part that earns its keep. One early DD here reported an 84% margin of
+safety that was really about 5% once an earnout (economically debt), acquired
+revenue, and a thin goodwill-backed book were accounted for. The model had not
+lied; it had written around three numbers. The bridge stops that.
+
+## The pipeline is gated
+
+A due diligence is a sequence of phases, and each one opens only when the earlier
+ones are done. You cannot start the deep DD until the pre-DD work reaches
+`dd_ready`. You cannot publish or go deeper until the quality gate passes. A phase
+entered out of order is refused.
+
+```
+screen → route → peers → events → key_facts → pre_assessment   (pre-DD)
+      → deep_dd → quality_gate → deeper_dd → publish            (DD + frontier)
+                  ⟂ hard gate                ⟂ hard gate
+```
+
+`harness/pipeline.py` holds this dependency graph; `python3 -m harness.pipeline`
+prints the state.
+
+## Run it
 
 ```bash
 git clone https://github.com/<you>/mungr
@@ -54,92 +59,106 @@ cd mungr
 python3 demo.py
 ```
 
-Pure standard library. No API key. No network. The demo walks a tiny synthetic
-universe end-to-end:
-
-```
-LOOP 1 · DETERMINISTIC FUNNEL   → rank universe, emit quality_flags   (0 LLM calls)
-SEAM   · FLAG BRIDGE            → route flags into owning lenses
-LOOP 2 · JUDGMENT               → LLM writes lenses + valuation.json   (stubbed)
-         INVERT (red-team)      → break the bull case before it ships
-         VERIFIER GATES         → schema · rubric · every-flag-addressed
-LOOP 4 · LEARNING MEMORY        → reject-inclusive packet, tri-state coverage
-```
-
-Watch a gate catch a dropped flag (the failure mode the bridge prevents):
+Standard library only. No API key, no network. The demo runs eight synthetic
+companies through every phase and gate, and prints what is done, open, and locked
+at each step.
 
 ```bash
-python3 demo.py --drop-flag MA_MASKING     # → rubric.passed = False, DD refused
+python3 demo.py --drop-flag MA_MASKING   # model omits a flag → quality gate fails
+                                         # → deeper dive and publish stay locked
 ```
 
-## The model — three loops, not one line
+## Bring your own data
 
-The classic research funnel — *select → due-diligence → rate → monitor → re-rate* —
-is not a line. It's a **three-loop control system with a learning meta-loop**:
+The screener and lenses read from a `DataSource`, not a fixed file. That is the
+point of a skeleton: you connect your own feeds — SEC EDGAR, a quotes vendor, a
+transcript service, an existing factor library — behind one small interface, and
+the rest of the harness is unchanged. `harness/sources.py` ships a local-file
+source plus stub adapters for SEC companyfacts and a screener API, with the field
+shapes and where credentials go. A `MergedSource` shows how to take the universe
+from one feed and fundamentals from another.
 
-```
- LOOP 1 ─ funnel ........ universe → deterministic screen → ranked candidate
- LOOP 2 ─ judgment ...... circle-of-competence gate → payload → latticework DD → invert → gates → rating
- LOOP 3 ─ maintenance ... monitor drift → addendum (re-rate, no full re-DD)
- LOOP 4 ─ learning ...... outcomes + lessons → re-weight selection & harden the skills
-```
+## The model — three loops and a learning loop
 
-Full write-up, diagrams and the novelty assessment: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
-
-## Skills — the terminal-driven judgment layer
-
-Mungr ships **agent skills** under [`.claude/skills/`](.claude/skills/): one
-lightweight, repo-grounded command per judgment step, callable with just a
-ticker. They mirror the architecture's loops and each carries a self-hardening
-**`## Lessons`** section — the loop that turns a one-off mistake into a standing
-check.
-
-| Skill | Loop | What it does |
-|---|---|---|
-| [`/mungr-screen`](.claude/skills/mungr-screen/SKILL.md) | 1 | run the deterministic funnel; surface the top flagged candidates |
-| [`/mungr-circle`](.claude/skills/mungr-circle/SKILL.md) | 2 (gate) | *circle of competence* — can we judge this name, or abstain? |
-| [`/mungr-dd`](.claude/skills/mungr-dd/SKILL.md) | 2 | the latticework DD — bridge → lenses → valuation → gates |
-| [`/mungr-invert`](.claude/skills/mungr-invert/SKILL.md) | 2 (gate) | *invert, always invert* — the red-team bear lens |
-| [`/mungr-lesson`](.claude/skills/mungr-lesson/SKILL.md) | 4 | capture a lesson and fold it into the owning skill |
-
-**Cross-agent:** Claude Code loads these as `/slash` commands automatically. Any
-other agent (Codex, Gemini, …) just *reads* the `SKILL.md` — it's plain prose +
-`python3 …` calls, nothing Claude-specific. See [.claude/skills/README.md](.claude/skills/README.md).
-
-## What's in here
+The usual research diagram is a straight line. The working version is a control
+system:
 
 ```
-demo.py                  end-to-end runnable walkthrough
-harness/deterministic.py LOOP 1 — universe ranking + quality_flags (no LLM)
-harness/bridge.py        THE SEAM — render_flag_briefing() + FLAG_LENS_OWNER
+ LOOP 1  funnel ........ universe → deterministic screen → ranked candidate
+ LOOP 2  judgment ...... circle gate → pre-DD → deep DD → invert → quality gate → deeper dive → rating
+ LOOP 3  maintenance ... monitor drift → addendum (re-rate, no full re-DD)
+ LOOP 4  learning ...... outcomes and lessons re-weight the screen and harden the skills
+```
+
+The write-up, diagrams and a candid prior-art assessment are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Why "Mungr"
+
+The temperament is Charlie Munger's, and four of his ideas are load-bearing:
+
+| Munger | Mungr |
+|---|---|
+| Circle of competence | a capability gate that refuses names the harness can't judge well |
+| Latticework of mental models | a multi-lens DD, each lens a model on the same facts |
+| Invert, always invert | a red-team lens that must break the bull case before it ships |
+| "Tell me where I'm going to die, so I never go there" | a lessons loop that turns each past mistake into a standing check |
+
+## Skills
+
+Mungr ships agent skills under [`.claude/skills/`](.claude/skills/): one
+repo-grounded command per step, callable with a ticker. Each carries a
+`## Lessons` section that the next run applies, so a one-off mistake becomes a
+permanent check.
+
+| Skill | Step |
+|---|---|
+| [`/mungr-screen`](.claude/skills/mungr-screen/SKILL.md) | run the deterministic funnel |
+| [`/mungr-ready`](.claude/skills/mungr-ready/SKILL.md) | show which phase is open or gated |
+| [`/mungr-circle`](.claude/skills/mungr-circle/SKILL.md) | circle of competence — judge or abstain |
+| [`/mungr-dd`](.claude/skills/mungr-dd/SKILL.md) | the deep DD: bridge → lenses → valuation → gate |
+| [`/mungr-invert`](.claude/skills/mungr-invert/SKILL.md) | the red-team bear lens |
+| [`/mungr-deeper`](.claude/skills/mungr-deeper/SKILL.md) | the frontier dive past the filings |
+| [`/mungr-lesson`](.claude/skills/mungr-lesson/SKILL.md) | record the outcome, fold in the lesson |
+
+Claude Code loads these as `/` commands. Any other agent reads the `SKILL.md` —
+it is plain prose plus `python3 …` calls. See [.claude/skills/README.md](.claude/skills/README.md).
+
+## Layout
+
+```
+demo.py                  full gated run on the synthetic universe
+harness/sources.py       DataSource interface + local + stub adapters (plug your feeds here)
+harness/deterministic.py LOOP 1 — ranking + quality_flags (no LLM)
+harness/bridge.py        flag bridge — render_flag_briefing() + FLAG_LENS_OWNER
 harness/judgment.py      LOOP 2 — lens prompts + LLM seam (stub + real hook)
-harness/redteam.py       INVERT — the adversarial bear lens + its gate
-harness/gates.py         schema contract + quality rubric (enforces the bridge)
+harness/redteam.py       invert — the bear lens and its gate
+harness/gates.py         schema contract + quality rubric
+harness/pipeline.py      the gated phase graph (readiness, require)
+harness/deeper.py        the frontier deeper-dive checklist
 harness/memory.py        LOOP 4 — reject-inclusive ledger, tri-state coverage
-.claude/skills/          the judgment skills (self-hardening)
+.claude/skills/          the per-step skills
 data/universe.json       8 synthetic names, one per flag
-docs/ARCHITECTURE.md     the write-up + novelty assessment
-docs/POST.md             Show HN / subreddit drafts + the long-form essay
+docs/                    ARCHITECTURE.md, POST.md
 ```
 
-## This is a skeleton — now build it out
+## Building it out
 
-It is deliberately minimal so the *pattern* is legible. To make it real, bring your own:
+The skeleton is minimal so the structure is clear. To make it real, supply:
 
-- **Universe + data** — replace `data/universe.json` with SEC EDGAR companyfacts, a quotes API, transcripts, 13F…
+- **Data** — a `DataSource` over SEC EDGAR, quotes, transcripts, 13F, or your screener.
 - **Strategy** — your archetype frames, thresholds and composite in `deterministic.py`.
-- **Flags** — your own numeric symptom detectors.
-- **Skills/prompts** — real cited-snippet lenses; wire a model via `HARNESS_LLM=real` in `judgment.py`.
-- **The learning loop** — persist packets, join forward returns, fold lessons back into the skills.
+- **Flags** — your own numeric checks.
+- **Lenses** — cited-snippet prompts; connect a model via `HARNESS_LLM=real` in `judgment.py`.
+- **The learning loop** — persist packets, join forward returns, fold lessons into the skills.
 
-Fork it to your own taste. If you build something interesting on top, I'd love to see it.
+## What it isn't
 
-## What this is *not*
-
-- Not investment advice. The bundled numbers are synthetic.
-- Not a backtested strategy. It's an *architecture* for trustworthy LLM-in-the-loop analysis.
-- Not reproducible in the judgment layer — and it says so. You get a reproducible *filter* and an *accountable* (gated, cited) judgement.
+- Not investment advice. The bundled data is synthetic.
+- Not a backtested strategy. It is an architecture for LLM-in-the-loop analysis.
+- Not reproducible in the judgement layer. You get a reproducible filter and an
+  accountable, gated judgement.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Use it, fork it, sell what you build with it.
+MIT — see [LICENSE](LICENSE).

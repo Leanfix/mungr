@@ -1,231 +1,216 @@
 # Mungr — the long-form post
 
-> This is the main write-up: post the essay below as your blog / Show HN text /
-> long Reddit body. Short platform-specific variants and a comment one-liner are at
-> the bottom. The diagrams are [Mermaid](https://mermaid.js.org/) — they render on
-> GitHub and most blog platforms. For Reddit (no Mermaid), screenshot them or the
-> figures in `Mungr.html`.
+> Post the essay below as your blog / Show HN text / long Reddit body. Short
+> platform variants and a comment reply are at the bottom. The diagrams are
+> [Mermaid](https://mermaid.js.org/), which renders on GitHub and most blogs. For
+> Reddit, screenshot them or the figures in `Mungr.html`.
 
 ---
 
-# I gave an LLM a *smaller* job, and my stock research got better
+# Give the language model the smaller job
 
-There's a failure mode I kept hitting with every "AI analyst" I tried, and
-eventually built my way out of. I want to describe the architecture, because the
-fix turned out to be general — it isn't really about stocks.
+I build research tools for my own equity investing, and I kept running into the
+same problem with every "AI analyst" approach: it asks one model to do two jobs
+that have nothing in common. One job is filtering — taking a few thousand listed
+companies down to a handful worth real work. The other is judgement — reading
+those few closely enough to value them. Handing both to a language model in one
+prompt is expensive, it is not reproducible, and when the output is wrong you
+can't see which step failed, because there are no steps. There is one call that
+produced something different this time.
 
-## The 84% that was actually 5%
+Mungr is the architecture I ended up with. The name is from Charlie Munger; I'll
+explain why it fits below. This is a write-up of the design, not a pitch — the
+repo is a skeleton, and the interesting part is the structure, which turns out to
+generalise beyond stocks.
 
-Early on, one of my automated due diligences came back gorgeous. Clean writeup,
-confident tone, an **84% margin of safety**. The kind of number that makes you
-want to back up the truck.
+## One rule
 
-It was wrong. Not a little wrong — the real margin of safety, once you accounted
-for an earnout that was economically debt, revenue that had been *acquired*
-rather than earned, and a goodwill base that one impairment would vaporise, was
-about **5%**. The model hadn't lied. It had done exactly what we keep asking large
-language models to do: read everything, weigh everything, and produce a confident
-narrative — and in the weighing, it had quietly walked past three inconvenient
-numbers.
+> Anything that can be decided by a rule is computed in code. The model is used
+> only where judgement is unavoidable, and it never scores or filters.
 
-That DD is why the harness I now use, **Mungr**, exists. (Yes, after Charlie
-Munger. More on why in a moment.)
+Drawing that line gives you three properties a single-prompt system can't have.
+The screen is **reproducible**: the same data produces the same ranking, every
+time, regardless of model version. It is **cheap**: there are no model calls
+across the universe, only across the few names that survive. And it is
+**auditable**: every score is a line of code you can read, and every judgement
+either cites a source or is marked as a gap.
 
-## The mistake everyone makes: one big prompt
+Screening is really a sorting problem. If you had complete information there would
+be one ordering of the universe that put the best idea on top, and sorting is what
+code is for. The model's work begins where the spreadsheet ends: is the moat real,
+is management honest, what would make this thesis wrong.
 
-Most LLM-driven research collapses two completely different jobs into one:
+## The handoff is a piece of code, not a convention
 
-1. **Filtering** thousands of names down to a few.
-2. **Judging** those few deeply.
+It is easy to say "deterministic here, model there" and easy to violate it in the
+next prompt. The part of Mungr I think is worth copying is that the boundary is an
+object.
 
-And then it hands *both* to the model in one undifferentiated prompt. This is
-expensive (you're paying a frontier model to "screen" 3,000 tickers), it's
-**unreproducible** (run it twice, or after a model update, and the filter
-shifts), and — the killer — it's **unauditable**. When the answer is wrong, you
-can't point at the line that was wrong, because there is no line. There's just a
-vibe that came out differently this time.
-
-## The one rule
-
-Mungr is built on a single law:
-
-> **Everything that can be decided by rules is done deterministically. The LLM is
-> admitted only where interpretation is irreducible — never for scoring or
-> filtering.**
-
-That boundary buys three things a pure-LLM pipeline structurally cannot have:
-
-- **Reproducible** — the same data in gives the same ranking out. Model-version
-  drift is *confined* to the judgment layer, where it belongs and is watched.
-- **Cheap** — zero LLM calls across the universe. The model only ever sees the ~30
-  names that survive. Cost scales with *depth*, not breadth.
-- **Auditable** — every score traces to a line of Python; every judgement is either
-  cited to a primary source or explicitly marked `DATA-GAP`.
-
-Screening is a *sorting* problem — if you had perfect information there'd be one
-query that ranks the universe best — and sorting is solved with code, not with a
-language model reading 10-Ks one at a time. The LLM's job starts only where the
-spreadsheet runs out: *is this moat real, is management honest, what kills this
-thesis.*
-
-## The part worth stealing: the seam is an object
-
-Here's the bit I think is actually novel, and it's small.
-
-Drawing a line between "deterministic" and "LLM" is easy to *say* and easy to
-violate. The trick is to make the handoff a **thing in the code**, not a good
-intention.
-
-The deterministic layer emits named **flags** from numbers alone —
-`MA_MASKING`, `EARNOUT_DEBT_LIKE`, `GW_HEAVY`, `CFO_NI_GAP`, … Each flag is a
-*symptom detector*. It doesn't decide what the symptom means; that's the model's
-job. But it does one non-negotiable thing: a bridge function injects every fired
-flag, **with the triggering numbers**, into the prompt of the lens that owns it —
-and a downstream **gate refuses to let the DD ship unless the model addresses
-every flag by name.**
+The deterministic layer emits named flags from the numbers — things like
+`MA_MASKING` (goodwill jumped while revenue jumped, so the growth may be bought),
+`EARNOUT_DEBT_LIKE` (deferred consideration that behaves like debt), `CFO_NI_GAP`
+(earnings that aren't turning into cash). Each flag is assigned to the lens that
+should resolve it. A bridge function injects every flag that fired, along with the
+figures behind it, into that lens's prompt. Then a gate checks the output and
+refuses the DD unless each flag was answered by name.
 
 ```mermaid
 flowchart LR
-    subgraph D["DETERMINISTIC LAYER · code, no LLM"]
-        U[universe ranking] --> R[metric router<br/>8 archetype frames]
-        R --> F["quality_flags[]<br/>MA_MASKING · GW_HEAVY · …"]
+    subgraph D["deterministic · code"]
+        U[universe ranking] --> R[archetype router]
+        R --> F["quality_flags[]"]
     end
-    F -->|"flags + numbers"| B{{"🚩 FLAG BRIDGE<br/>render_flag_briefing()"}}
-    subgraph J["JUDGMENT LAYER · LLM lenses"]
-        T[thesis] --> V[("valuation.json<br/>bear/base/bull<br/>schema-gated")]
+    F -->|flags + figures| B{{flag bridge}}
+    subgraph J["judgement · model"]
+        T[thesis] --> V[(valuation.json)]
         K[risk] --> V
         L[valuation] --> V
     end
-    B -->|"MUST address<br/>each by name"| J
+    B -->|answer each by name| J
 ```
 
-Silently dropping a flag is defined as *the* failure mode. The deterministic side
-flags the **symptom**; the LLM interprets the **cause** and quantifies the
-fair-value hit; and neither is allowed to overrule the other in silence. That is
-the whole fix for the 84%-that-was-5% problem, and it's about forty lines of code.
-
-In the repo you can watch it work, offline, in thirty seconds:
+The reason this exists: an early DD here came back with an 84% margin of safety.
+It was really about 5%. The model hadn't invented anything; it had written a clean
+narrative that stepped around an earnout, some acquired revenue, and a book value
+that one impairment would erase. The bridge makes that failure structurally
+impossible — a flag that fires and isn't addressed stops the run. You can watch it
+happen offline:
 
 ```bash
-python3 demo.py                        # funnel → bridge → invert → gates → memory
-python3 demo.py --drop-flag MA_MASKING # the model "forgets" a flag → the gate refuses the DD
+python3 demo.py --drop-flag MA_MASKING   # the model omits a flag; the gate refuses the DD
 ```
+
+## The pipeline is gated
+
+A due diligence is not one step, and the order matters. Mungr runs it as a
+sequence of phases where each one opens only when the earlier ones are finished:
+
+```
+screen → route → peers → events → key_facts → pre_assessment   (pre-DD)
+      → deep_dd → quality_gate → deeper_dd → publish            (DD + frontier)
+```
+
+Two of these are hard gates. The deep DD does not start until the pre-DD work
+reaches `dd_ready` — you don't value a business before you've chosen the right
+multiple and built a peer group for it. The deeper dive and the publish step do
+not start until the quality gate passes — there's no point chasing channel checks
+on a thesis that hasn't survived its own bear case. A phase entered out of order
+is refused, not quietly skipped. This is a build system's dependency graph,
+applied to research, and it is most of what keeps a half-finished DD from being
+treated as a finished one.
+
+## It's a skeleton because the data is the hard part
+
+The repo is deliberately a skeleton, and that is the useful form. The screener and
+the lenses read from a `DataSource` interface, not a fixed file. You connect your
+own feeds — SEC EDGAR for filings, a quotes vendor, a transcript service, whatever
+factor library you already maintain — behind two methods, and the ranking, flags,
+bridge and gates don't change. A real setup usually merges several feeds: universe
+from one, fundamentals from another, quotes from a third. The skeleton ships a
+local-file source so it runs offline, plus stub adapters that show the field
+shapes and where the credentials go. The whole value of a frame like this is that
+it slots onto the connections and screeners you already have.
 
 ## Why Munger
 
-Four of Munger's ideas turned out to be load-bearing architecture, not just
-desk-ornament quotes:
+Four of his ideas turned into actual components rather than decoration.
 
-| Munger | Mungr |
-|---|---|
-| *Circle of competence* | a **capability gate**: refuse names the harness can't competently judge (foreign filers, holdcos) instead of laundering ignorance into a rating |
-| *Latticework of mental models* | a **multi-lens** DD — each lens is a model arrayed on the same facts |
-| *Invert, always invert* | a **red-team lens** that must break the bull case, with a punitive bear scenario, before anything ships |
-| *"Tell me where I'm going to die, so I never go there"* | a **lessons loop** that turns every past mistake into a permanent, auto-applied check |
+*Circle of competence* became a capability gate: before spending a DD, decide
+whether the harness can judge this name at all. A foreign filer the parser can't
+read, or a holding company that needs a sum-of-the-parts, gets routed to manual or
+abstained. A shallow DD on a name outside the circle is worse than none, because
+it turns ignorance into a rating.
 
-That last one is the part that compounds, so let me draw the whole machine.
+*Latticework of mental models* became the multi-lens DD — each lens a model laid
+over the same facts.
 
-## It's not a funnel. It's three loops.
+*Invert, always invert* became a red-team lens. Before a DD ships, a separate pass
+has to state the strongest bear case, name the fact that would end the thesis, and
+show the bear scenario is materially below the base case. A bear case a few percent
+under base is rejected as toothless.
 
-The standard research diagram — *select → due-diligence → rate → monitor → re-rate*
-— is drawn as a straight arrow. That's the bug. The thing that actually works is a
-**control system with feedback**:
+*"Tell me where I'm going to die, so I never go there"* became the lessons loop,
+which is the part that compounds.
+
+## The loops
+
+The standard research diagram — select, research, rate, monitor, re-rate — is
+drawn as a line. The working version has feedback:
 
 ```mermaid
 flowchart TD
-    subgraph L1["LOOP 1 · FUNNEL (deterministic, whole universe)"]
-        UN[universe] --> SC[deterministic screen] --> CAND[ranked candidate]
+    subgraph L1["funnel · deterministic"]
+        UN[universe] --> SC[screen] --> CAND[candidate]
     end
-    subgraph L2["LOOP 2 · JUDGMENT (LLM, only survivors)"]
-        CIR{circle of<br/>competence?} -->|in| PAY[pre-DD payload<br/>peers · flags · moat · gaps]
-        CIR -->|out| AB[abstain / manual]
-        PAY --> DD[latticework DD<br/>thesis · risk · valuation]
-        DD --> INV[invert · red-team]
-        INV --> G{verifier gates<br/>schema · rubric · flags}
-        G --> RATE[short / pass / watch / long]
+    subgraph L2["judgement · gated"]
+        CIR{in circle?} -->|yes| PAY[pre-DD] --> DD[deep DD] --> INV[invert] --> QG{quality gate}
+        CIR -->|no| AB[abstain / manual]
+        QG -->|pass| DEEP[deeper dive] --> RATE[rating]
     end
-    subgraph L3["LOOP 3 · MAINTENANCE"]
-        MON[monitor drift / staleness] --> ADD[addendum<br/>re-rate, no full re-DD] --> ACT[sell / hold / add] --> OUT[realized outcome]
+    subgraph L3["maintenance"]
+        MON[monitor drift] --> ADD[addendum] --> ACT[sell / hold / add] --> OUT[outcome]
     end
     CAND --> CIR
     RATE --> MON
-    OUT -.->|"LOOP 4 · LEARNING"| SC
-    OUT -.->|"lessons harden the skills"| DD
+    OUT -.->|learning| SC
+    OUT -.->|lessons harden the skills| DD
 ```
 
-- **Loop 1 — the funnel.** Pure code ranks the universe. Free, reproducible, runs
-  on everything, every refresh.
-- **Loop 2 — judgment.** A candidate passes the *circle-of-competence* gate, gathers
-  a payload (a peer group built on **business model, not SIC code**, flags, moat,
-  data-gaps), gets the latticework DD, survives *invert*, and clears the gates.
-- **Loop 3 — maintenance.** Once a name has a DD, new information rides on the
-  already-corrected lens as an **addendum** — Bayesian updating, not a fresh DD
-  every quarter.
-- **Loop 4 — learning.** This is the one the funnel-diagram never shows. Two signals
-  close the loop: realized **outcomes** re-weight what the screener looks for, and
-  every DD's **lessons** get folded back into the skill that should have caught the
-  mistake. A one-off observation ("that negative ROIC was a one-time impairment
-  artifact") becomes a standing check, and the harness stops repeating it. It's
-  online learning of the *harness*, not the model — institutional memory in
-  version-controlled files.
+Maintenance matters more than it looks. Once a name has a DD, new information is
+processed as an addendum on top of the existing work, not a fresh DD every quarter.
+The expensive judgement is made once; updates ride on it.
 
-And it keeps what it **rejected**. Most retail and LLM systems only remember
-winners, which is survivorship bias baked into your memory. Mungr logs rejects
-with the same rigor as buys, and distinguishes *absent* ("we checked, it's not
-there") from *unknown* ("we never checked") — because collapsing those two is how
-you fool yourself into "none of my picks had governance problems."
+The learning loop is the one the line-diagram never shows. Two signals close it.
+Realised outcomes feed back into what the screen looks for. And every DD ends with
+a short retro whose lessons are folded into the skill that should have caught the
+mistake, so the same error doesn't recur. That last part is online learning of the
+harness — the prompts and checks — rather than the model. It is institutional
+memory kept in version-controlled files.
 
-## Is any of this actually new?
+The memory also keeps what it rejected. Most retail and LLM systems only remember
+the names they bought, which is survivorship bias built into the record. Mungr logs
+rejections with the same rigour as buys, and it separates "we checked and it isn't
+there" from "we never checked" — because collapsing those two is how you end up
+believing none of your picks ever had a governance problem.
 
-Honest answer, because I'd rather say it than have a commenter say it for me:
-**no single piece is new.** Screen-then-DD is the standard buy-side process.
-Deterministic factor screening is quant 101. LLMs writing research is a crowded
-market (AlphaSense, Hebbia, Rogo, Brightwave, BloombergGPT). Verifier-gated agent
-steps are all over the agent literature.
+## Is any of it new
 
-What I haven't seen packaged cleanly is the **composition**, and three specific
-contracts inside it:
+Not on its own. Screen-then-research is the standard buy-side process. Factor
+screening is decades old. Language models writing research is a crowded field —
+AlphaSense, Hebbia, Rogo, Brightwave, and others. Verifier-gated steps are common
+in the agent literature.
 
-1. **The boundary as an enforced law plus a bridge object** — "deterministic flags
-   the symptom, LLM interprets the cause, neither overrules the other in silence,"
-   enforced in code rather than left to prompt discipline.
-2. **Self-hardening skills** — the harness measurably improves from its own
-   mistakes without retraining a model.
-3. **Reject-inclusive memory with tri-state coverage** — survivorship- and
-   false-absence guards built into the memory layer.
+What I haven't seen put together cleanly is the composition, and three contracts
+inside it. The boundary is enforced in code rather than left to prompt discipline —
+deterministic flags the symptom, the model interprets the cause, and the gate won't
+let either drop the other. The skills harden themselves from their own mistakes.
+And the memory keeps rejections and distinguishes absent from unknown. So I'm not
+claiming a new way to value companies. I'm claiming a reference architecture for
+LLM-in-the-loop analysis, and the same shape — cheap deterministic filter,
+expensive gated judgement, a learning loop — fits other domains: legal review,
+clinical triage, credit.
 
-So I'm not claiming a new way to value stocks. I'm claiming a **reference
-architecture for trustworthy LLM-in-the-loop analysis** — and it generalises to
-any domain with a cheap-filter / expensive-judgment split: legal review, clinical
-triage, credit underwriting.
+## What it doesn't do
 
-## Where it's weak (so you don't have to find out the hard way)
+The judgement layer is not reproducible across model versions, and I'd rather say
+that than imply otherwise. You get a reproducible filter and a judgement that is
+accountable — gated and cited — not deterministic. "Selection is deterministic"
+also overstates it: selection is deterministic given a strategy, and the strategy
+drifts; the outcomes loop is what keeps it honest. The gates catch structural
+failures — a broken schema, a dropped flag, a stale DD — but not a plausible,
+internally-consistent story that happens to be wrong. The invert lens is the
+defence against that, and it's the part most worth strengthening. And this is one
+person with a short track record; the architecture is sound, the edge is a
+hypothesis until the ledger is longer.
 
-- The judgment layer is **not reproducible** across model versions, and pretending
-  otherwise would be dishonest. You get a reproducible *filter* and an
-  *accountable* (gated, cited) judgement — not determinism end to end.
-- "Selection is deterministic" overclaims: it's deterministic *given a strategy*,
-  and the strategy itself drifts. The outcomes→weights loop is how you keep it
-  honest.
-- Gates catch **structural** failure (broken schema, dropped flag, stale DD). They
-  do not catch a plausible-but-wrong story that respects every flag. That's what
-  the *invert* lens is for — and it's the part most worth strengthening.
-- It's one operator with a short outcome history. The architecture is sound; the
-  *edge* is a hypothesis until the ledger matures.
+## It's a skeleton — take it apart
 
-## It's a skeleton. Go break it.
+Pure standard library, MIT, no API key, no network. `python3 demo.py` runs the
+whole gated pipeline on eight synthetic companies. To make it real you bring a data
+source, your strategy, your flags, your prompts, and a model behind one function.
+I'd be glad to see what people build on it, particularly outside finance.
 
-The repo is a **runnable reference skeleton**, MIT, pure standard library, no API
-key, no network. It is deliberately minimal so the *pattern* is legible — `demo.py`
-runs the whole thing on eight synthetic companies in half a minute. To make it
-real you bring your own universe and data spine (SEC EDGAR, a quotes API,
-transcripts, 13F), your strategy, your flags, your prompts, and a real model
-behind one function.
-
-I'd genuinely love to see what people build on top — especially in non-finance
-domains where the same cheap-filter / expensive-judgment shape shows up.
-
-**Repo:** `<link>` · **Architecture write-up:** `docs/ARCHITECTURE.md`
+**Repo:** `<link>` · **Architecture:** `docs/ARCHITECTURE.md`
 *Not investment advice; the bundled data is synthetic.*
 
 ---
@@ -233,68 +218,67 @@ domains where the same cheap-filter / expensive-judgment shape shows up.
 
 # Short platform variants
 
-## Reality check on where to post
-Investing subreddits care about **calls and returns**, not architecture. The
-people who care about *this* are builders. Aim the architecture post at
-builder/AI venues; cross-post only the *concept* to investing subs as discussion,
-never as promo. One venue at a time, reply to every comment, lead with the idea.
+Investing subreddits want calls and returns, not architecture. Aim the
+architecture post at builders; take only the concept to investing subs, as
+discussion. One venue at a time, answer every comment, lead with the idea.
 
 | Venue | Fit | Angle |
 |---|---|---|
-| **Hacker News** (Show HN) | ★★★ | the boundary + bridge pattern |
-| **r/LocalLLaMA** | ★★★ | determinism-bounded agent harness |
-| **r/ClaudeAI**, r/AI_Agents | ★★ | self-hardening skills |
-| **r/algotrading** | ★★ | deterministic screen, LLM only on survivors |
-| **r/SecurityAnalysis** | ★ concept only | the *method* as discussion |
+| Hacker News (Show HN) | best | the boundary + the gated pipeline |
+| r/LocalLLaMA | strong | determinism-bounded agent harness |
+| r/ClaudeAI, r/AI_Agents | good | self-hardening skills |
+| r/algotrading | good | deterministic screen, model only on survivors |
+| r/SecurityAnalysis | concept only | the method as discussion |
 
-## A. Hacker News — Show HN
+## A. Hacker News
 
-**Title:** `Show HN: Mungr – a determinism-bounded agent harness for value-investing DD`
+**Title:** `Show HN: Mungr – a determinism-bounded agent harness for equity due diligence`
 
-> I kept watching LLM "research assistants" do the same thing: hand the model
-> *everything* — filter thousands of names AND judge a few deeply — in one prompt.
-> Expensive, unreproducible, wrong in ways you can't audit.
+> Every LLM "analyst" I tried gave the model one job that's really two: filter
+> thousands of names, and judge a few in depth. That's expensive, not reproducible,
+> and unauditable. Mungr splits them: anything rule-decidable is code, the model is
+> only used for judgement, and it never scores or filters.
 >
-> Mungr does the opposite. One rule: everything rule-computable is deterministic
-> code; the LLM is only for interpretation, never for scoring or filtering. The
-> interesting bit is the *seam* — deterministic checks emit named flags from
-> numbers, a bridge injects each into the owning LLM lens, and a gate **requires
-> the model to address every flag by name.** That exists because a real DD once
-> shipped an 84% margin-of-safety that collapsed to ~5% once the flags were read.
+> Two things make it work. Deterministic checks emit named flags from the numbers;
+> a bridge feeds each into the owning lens, and a gate refuses the DD unless every
+> flag is answered by name. And the pipeline is gated end to end — the deep DD won't
+> start until pre-DD is done, and publish won't start until a quality gate passes.
+> The flag rule exists because an early DD reported an 84% margin of safety that was
+> really ~5% once an earnout and acquired revenue were counted.
 >
-> Runnable skeleton, pure stdlib, no API key: `python3 demo.py` walks a synthetic
-> universe through funnel → bridge → invert → gates → memory in ~30s.
-> `--drop-flag MA_MASKING` shows the gate catching the failure mode. Write-up with
-> the three-loop model and an honest "is this even novel?" section in the repo.
-> Generalises to any cheap-filter / expensive-judgment domain.
+> Runnable skeleton, standard library, no API key: `python3 demo.py` walks the whole
+> gated pipeline on synthetic data; `--drop-flag MA_MASKING` shows the gate refusing
+> a DD. You bring your own data source. Write-up and an honest prior-art section in
+> the repo.
 >
-> Repo: `<link>`
+> `<link>`
 
 ## B. r/LocalLLaMA / r/algotrading
 
-**Title:** `Mungr: a determinism-bounded agent harness — deterministic screen, LLM only on the survivors (runnable skeleton, MIT)`
+**Title:** `Mungr: a determinism-bounded agent harness — deterministic screen, model only on the survivors, gated DD pipeline (skeleton, MIT)`
 
-> Sharing an architecture I think is worth copying. Principle: don't let the LLM
-> score or filter — only interpret. Deterministic code ranks the whole universe
-> and emits numeric "flags"; the model runs only on the few survivors, and a gate
-> fails the DD if it ignores any flag. Reproducible filter, ~0 LLM cost across the
-> universe, every call auditable.
+> Sharing an architecture worth copying. The model never scores or filters — code
+> ranks the universe and emits numeric flags, the model runs only on the few names
+> that survive, and a gate fails the DD if it ignores a flag. The DD itself is a
+> gated sequence of phases; you can't reach the deep DD or publish until the earlier
+> work is actually done. Reproducible filter, near-zero LLM cost across the universe,
+> every call auditable.
 >
 > ```
 > git clone … && cd mungr && python3 demo.py
-> python3 demo.py --drop-flag MA_MASKING   # watch a gate refuse a sloppy DD
+> python3 demo.py --drop-flag MA_MASKING   # the gate refuses a sloppy DD
 > ```
-> Skeleton on purpose — bring your own universe, data, strategy, flags and model.
-> Architecture write-up + honest novelty assessment in the repo. Forks and
-> pushback welcome. Not investment advice; bundled data is synthetic.
+> Skeleton on purpose — the screener and lenses read from a DataSource, so you wire
+> in SEC EDGAR / quotes / your own factor library. Write-up and prior-art assessment
+> in the repo. Not investment advice; bundled data is synthetic.
 >
-> Repo: `<link>`
+> `<link>`
 
-## C. Comment-ready one-liner ("what's actually new here?")
+## C. Comment reply ("what's actually new here?")
 
-> Honestly, no single piece — screen-then-DD is standard, factor screening is quant
-> 101, LLM research tools are everywhere. What I haven't seen packaged cleanly is
-> the *boundary as an enforced contract*: a bridge object that forces the model to
-> address every deterministic flag by name, plus skills that harden themselves from
-> their own past mistakes, plus a memory that keeps what it rejected and admits what
-> it never checked. The composition is the point, not any one part.
+> On its own, nothing — screen-then-research is standard, factor screening is old,
+> LLM research tools are everywhere. The composition is the point: the boundary is
+> enforced in code (a bridge that makes the model address every deterministic flag),
+> the pipeline is gated phase by phase, the skills harden themselves from past
+> mistakes, and the memory keeps rejections and separates absent from unknown. I'm
+> claiming an architecture, not a new valuation method.

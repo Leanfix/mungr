@@ -8,10 +8,17 @@ screen row + flags), then judges with *cite-or-DATA-GAP*.
 | Skill | Loop | Munger idea |
 |---|---|---|
 | `mungr-screen` | 1 · funnel | worldly wisdom starts with the numbers |
+| `mungr-ready` | spine · gate | know where you stand before you act |
 | `mungr-circle` | 2 · gate | circle of competence |
 | `mungr-dd` | 2 · judgment | latticework of mental models |
 | `mungr-invert` | 2 · gate | invert, always invert |
+| `mungr-deeper` | 2 · frontier | the work past the desk valuation |
 | `mungr-lesson` | 4 · learning | "tell me where I'm going to die, so I never go there" |
+
+The phases are **gated**: `mungr-ready` shows what is open, and the harness
+refuses a phase entered before its prerequisites are done. Order:
+`screen → route → peers → events → key_facts → pre_assessment → deep_dd →
+quality_gate → deeper_dd → publish`.
 
 ## The self-hardening loop
 

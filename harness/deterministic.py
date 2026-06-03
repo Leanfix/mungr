@@ -20,11 +20,9 @@ Properties this buys you:
   * Auditable   — every score traces to a line in this file.
 """
 from __future__ import annotations
-import json
 from dataclasses import dataclass, field
-from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data" / "universe.json"
+from harness.sources import DataSource, default_source
 
 
 # --------------------------------------------------------------------------- #
@@ -153,9 +151,9 @@ def score_company(c: dict) -> ScreenRow:
     )
 
 
-def run_screener(path: Path = DATA) -> list[ScreenRow]:
-    universe = json.loads(path.read_text())["companies"]
-    rows = [score_company(c) for c in universe]
+def run_screener(source: DataSource | None = None) -> list[ScreenRow]:
+    source = source or default_source()
+    rows = [score_company(c) for c in source.universe()]
     rows.sort(key=lambda r: r.composite_score, reverse=True)
     return rows
 

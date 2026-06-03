@@ -62,25 +62,59 @@ was wrong. The bridge is the scar tissue: deterministic flags the *symptom*, the
 LLM interprets the *cause*, and neither may overrule the other in silence.
 (`demo.py --drop-flag MA_MASKING` reproduces the catch.)
 
+## 2b. The pipeline is gated
+
+A due diligence is a sequence of phases, and the order is enforced. Each phase
+opens only when its prerequisites are done; a phase entered early is refused, not
+skipped. Two gates are hard:
+
+```
+screen → route → peers → events → key_facts → pre_assessment   (pre-DD)
+      → deep_dd → quality_gate → deeper_dd → publish            (DD + frontier)
+                  ⟂ hard gate                ⟂ hard gate
+```
+
+- **deep_dd** does not start until pre-DD reaches `dd_ready` (route, peers, events
+  and key_facts all complete). You don't value a business before the frame and the
+  peer set exist.
+- **deeper_dd / publish** do not start until the quality gate passes (schema +
+  rubric + invert).
+
+`harness/pipeline.py` holds this dependency graph; `readiness(done)` reports
+done/ready/blocked and `require(phase, done)` raises on an out-of-order entry. It
+is a build system's dependency graph applied to research, and it is most of what
+stops a half-finished DD from being treated as finished.
+
+## 2c. Data sources — the pluggable edge
+
+The screener and the lenses read from a `DataSource` (`harness/sources.py`), not a
+fixed file. A fork supplies its own feeds — SEC EDGAR, a quotes vendor, a
+transcript service, an existing factor library — behind two methods, and the
+ranking, flags, bridge and gates are unchanged. A real setup merges feeds (a
+`MergedSource`): universe from one, fundamentals from another, quotes from a
+third. This is the reason a skeleton is useful: it slots onto the data
+integrations and screeners you already run.
+
 ## 3. The model: three loops, not one line
 
 The only real flaw in the usual funnel diagram is that it's an arrow. The
 implemented system is a cycle.
 
 ```
- LOOP 1 · FUNNEL            LOOP 2 · JUDGMENT                 LOOP 3 · MAINTENANCE
- universe                   ┌─ capability / coverage gate ─┐  monitor (drift, stale)
+ LOOP 1 · FUNNEL            LOOP 2 · JUDGMENT (gated)         LOOP 3 · MAINTENANCE
+ universe                   ┌─ circle-of-competence gate ──┐  monitor (drift, stale)
    │ deterministic screen   │     (abstain → manual/pass)  │     │
    ▼                        ▼                              │     ▼
  ranked candidate ───────►  pre-DD payload                 │  new info → addendum
-                            (peers·flags·moat·dilution·gaps)│     │ (re-rate, no re-DD)
-                            ▼                               │     ▼
-                            deep DD · 4-lens ensemble       │  sell / hold / add
+                            (route·peers·events·key_facts)  │     │ (re-rate, no re-DD)
+                            ▼  → dd_ready  ⟂ gate           │     ▼
+                            deep DD (lenses + valuation)    │  sell / hold / add
                             ▼                               │     │
-                            verifier gates                  │     ▼
-                            (schema·rubric·publish)         │  realized outcome
+                            invert + quality gate  ⟂ gate   │     ▼
+                            ▼ (pass)                        │  realized outcome
+                            deeper dive (frontier evidence) │     │
                             ▼                               │     │
-                            short / pass / watch / long ────┘     │
+                            publish → short/pass/watch/long ┘     │
                                                                   │
  LOOP 4 · LEARNING  ◄──── outcomes + lessons ◄────────────────────┘
    (a) re-weight selection      (b) harden the DD skills
