@@ -17,3 +17,8 @@ data/local/
 data/_*/
 *.local.json
 .env
+
+# Claude Code: ship the skills with the repo, ignore everything else under .claude/
+.claude/*
+!.claude/skills/
+.claude/skills/**/settings*.json

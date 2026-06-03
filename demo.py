@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-End-to-end walkthrough of the harness on a tiny synthetic universe.
+Mungr — end-to-end walkthrough on a tiny synthetic universe.
 
-    python demo.py                 # the happy path: funnel → bridge → gates
+    python demo.py                 # the happy path: funnel → bridge → invert → gates
     python demo.py --drop-flag MA_MASKING
                                    # simulate the LLM ignoring a flag and watch
                                    # the gate catch it (the 84%→5% failure mode)
@@ -16,6 +16,7 @@ from harness.deterministic import run_screener
 from harness.bridge import required_flag_codes
 from harness.judgment import write_lenses, assemble_valuation
 from harness.gates import quality_rubric
+from harness.redteam import invert, red_team_gate
 from harness.memory import packet_from_dd, NAMESPACES
 
 RULE = "─" * 72
@@ -70,11 +71,20 @@ def main() -> int:
     print(f"\n  valuation.json: FV ${fv['value_per_share_usd']}  "
           f"MoS {fv['margin_of_safety_pct']}%  reco {valuation['recommendation']}")
 
+    # ------------------------------------------------------------- INVERT
+    h("INVERT · RED-TEAM LENS  (\"invert, always invert\")")
+    bear = invert(top, valuation)
+    print(f"  {bear.one_liner}")
+    print(f"  {bear.kill_fact}")
+    rt_ok, rt_msg = red_team_gate(bear)
+    print(f"  [{'PASS' if rt_ok else 'FAIL'}] red_team_gate — {rt_msg}")
+
     # ------------------------------------------------------------------ GATES
     h("VERIFIER GATES  (deterministic · a DD cannot ship broken)")
     result = quality_rubric(top, valuation, lenses)
     print(result.report())
-    if not result.passed:
+    passed = result.passed and rt_ok
+    if not passed:
         print("\n  ✗ GATE FAILED — DD refused. This is the harness catching a "
               "confident-but-incomplete analysis BEFORE it reaches a rating.")
         if args.drop_flag:

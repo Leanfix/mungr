@@ -1,4 +1,4 @@
-"""dd-agent-harness — a determinism-bounded agent harness for equity due diligence.
+"""Mungr — a determinism-bounded agent harness for value-investing due diligence.
 
 A reference skeleton, not a product. Fork it and build it out to your own taste:
 swap in a real universe + data source, your strategy, your flags, your skills,

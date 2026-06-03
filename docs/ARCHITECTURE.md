@@ -1,4 +1,4 @@
-# A Determinism-Bounded Agent Harness for Equity Due Diligence
+# Mungr — A Determinism-Bounded Agent Harness for Value-Investing Due Diligence
 
 *Refining a five-stage research funnel into a three-loop control system — and asking
 the honest question: is this architecture actually new, or just well-built?*
