@@ -1,0 +1,101 @@
+{
+  "_comment": "A tiny synthetic universe (8 names) for the demo. All figures in USD millions except price/shares. These are NOT real companies — they are designed so each deterministic quality-flag fires at least once. Replace this file with your own universe + a real data source (SEC companyfacts, a quotes API, etc.) when you build the harness out.",
+  "companies": [
+    {
+      "ticker": "CMPD", "name": "Compounder Industrials",
+      "price": 92.0, "shares_out": 120.0,
+      "revenue": 1450.0, "revenue_prior": 1290.0,
+      "op_income": 348.0, "op_income_prior": 305.0,
+      "net_income": 262.0, "cfo": 281.0,
+      "goodwill": 90.0, "goodwill_prior": 88.0, "intangibles": 60.0,
+      "total_assets": 1900.0, "cash": 240.0, "debt": 180.0,
+      "deferred_consideration": 0.0, "sbc": 38.0, "interest_expense": 9.0,
+      "latest_q_rev_yoy_pct": 11.4, "latest_q_op_yoy_pct": 13.1,
+      "book_value": 980.0
+    },
+    {
+      "ticker": "ROLL", "name": "Rollup Holdings",
+      "price": 34.0, "shares_out": 210.0,
+      "revenue": 2100.0, "revenue_prior": 1700.0,
+      "op_income": 252.0, "op_income_prior": 240.0,
+      "net_income": 150.0, "cfo": 168.0,
+      "goodwill": 1280.0, "goodwill_prior": 760.0, "intangibles": 540.0,
+      "total_assets": 3600.0, "cash": 120.0, "debt": 1450.0,
+      "deferred_consideration": 240.0, "sbc": 70.0, "interest_expense": 96.0,
+      "latest_q_rev_yoy_pct": 22.5, "latest_q_op_yoy_pct": 4.0,
+      "book_value": 610.0
+    },
+    {
+      "ticker": "SBCX", "name": "ShareGrant Software",
+      "price": 58.0, "shares_out": 160.0,
+      "revenue": 720.0, "revenue_prior": 560.0,
+      "op_income": 64.0, "op_income_prior": 41.0,
+      "net_income": 52.0, "cfo": 188.0,
+      "goodwill": 110.0, "goodwill_prior": 105.0, "intangibles": 70.0,
+      "total_assets": 1500.0, "cash": 690.0, "debt": 0.0,
+      "deferred_consideration": 0.0, "sbc": 205.0, "interest_expense": 0.0,
+      "latest_q_rev_yoy_pct": 27.8, "latest_q_op_yoy_pct": 41.0,
+      "book_value": 1180.0
+    },
+    {
+      "ticker": "DECL", "name": "Declining Hardware",
+      "price": 18.5, "shares_out": 95.0,
+      "revenue": 880.0, "revenue_prior": 940.0,
+      "op_income": 71.0, "op_income_prior": 118.0,
+      "net_income": 49.0, "cfo": 58.0,
+      "goodwill": 40.0, "goodwill_prior": 41.0, "intangibles": 30.0,
+      "total_assets": 1100.0, "cash": 130.0, "debt": 210.0,
+      "deferred_consideration": 0.0, "sbc": 22.0, "interest_expense": 14.0,
+      "latest_q_rev_yoy_pct": -8.4, "latest_q_op_yoy_pct": -34.0,
+      "book_value": 520.0
+    },
+    {
+      "ticker": "VALU", "name": "Value Basics Co",
+      "price": 41.0, "shares_out": 70.0,
+      "revenue": 1320.0, "revenue_prior": 1305.0,
+      "op_income": 198.0, "op_income_prior": 191.0,
+      "net_income": 154.0, "cfo": 171.0,
+      "goodwill": 60.0, "goodwill_prior": 60.0, "intangibles": 35.0,
+      "total_assets": 1650.0, "cash": 310.0, "debt": 240.0,
+      "deferred_consideration": 0.0, "sbc": 14.0, "interest_expense": 12.0,
+      "latest_q_rev_yoy_pct": 1.6, "latest_q_op_yoy_pct": 3.4,
+      "book_value": 760.0
+    },
+    {
+      "ticker": "ACCR", "name": "Accrual Dynamics",
+      "price": 27.0, "shares_out": 130.0,
+      "revenue": 1010.0, "revenue_prior": 905.0,
+      "op_income": 142.0, "op_income_prior": 121.0,
+      "net_income": 128.0, "cfo": 41.0,
+      "goodwill": 95.0, "goodwill_prior": 92.0, "intangibles": 50.0,
+      "total_assets": 1450.0, "cash": 95.0, "debt": 330.0,
+      "deferred_consideration": 0.0, "sbc": 26.0, "interest_expense": 21.0,
+      "latest_q_rev_yoy_pct": 9.9, "latest_q_op_yoy_pct": 12.0,
+      "book_value": 540.0
+    },
+    {
+      "ticker": "GWHV", "name": "Goodwill Heavy Group",
+      "price": 22.0, "shares_out": 180.0,
+      "revenue": 1600.0, "revenue_prior": 1520.0,
+      "op_income": 176.0, "op_income_prior": 168.0,
+      "net_income": 96.0, "cfo": 121.0,
+      "goodwill": 1450.0, "goodwill_prior": 1430.0, "intangibles": 620.0,
+      "total_assets": 3700.0, "cash": 140.0, "debt": 980.0,
+      "deferred_consideration": 0.0, "sbc": 33.0, "interest_expense": 64.0,
+      "latest_q_rev_yoy_pct": 5.1, "latest_q_op_yoy_pct": 4.8,
+      "book_value": 690.0
+    },
+    {
+      "ticker": "MEH", "name": "Median Manufacturing",
+      "price": 49.0, "shares_out": 88.0,
+      "revenue": 1180.0, "revenue_prior": 1120.0,
+      "op_income": 142.0, "op_income_prior": 135.0,
+      "net_income": 102.0, "cfo": 118.0,
+      "goodwill": 120.0, "goodwill_prior": 118.0, "intangibles": 90.0,
+      "total_assets": 1700.0, "cash": 200.0, "debt": 360.0,
+      "deferred_consideration": 0.0, "sbc": 19.0, "interest_expense": 18.0,
+      "latest_q_rev_yoy_pct": 5.4, "latest_q_op_yoy_pct": 5.2,
+      "book_value": 720.0
+    }
+  ]
+}

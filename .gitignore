@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local data you bring yourself — keep your real universe/filings/outcomes private.
+# The committed data/universe.json is synthetic and intentionally tracked.
+data/local/
+data/_*/
+*.local.json
+.env
