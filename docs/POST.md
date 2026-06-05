@@ -3,7 +3,7 @@
 > Post the essay below as your blog / Show HN text / long Reddit body. Short
 > platform variants and a comment reply are at the bottom. The diagrams are
 > [Mermaid](https://mermaid.js.org/), which renders on GitHub and most blogs. For
-> Reddit, screenshot them or the figures in `Mungr.html`.
+> Reddit, screenshot the rendered diagrams.
 
 ---
 
